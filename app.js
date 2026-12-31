@@ -2339,27 +2339,55 @@ window.addEventListener('online',()=>{if($('#live-fx'))nxHomeQuote()});
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));renderBottomNav();gen2Home();window.scrollTo(0,0);
 
 // Effet saisonnier indépendant du mode clair, sombre ou automatique.
-function nxSetWinter(input){
- if(!put('nxWinter',input.checked)){
-  input.checked=get('nxWinter',false);
-  toast('Impossible d’enregistrer le thème hiver');
- }
+const nxSnowLevels=[
+ {name:'Discret',density:.45,speed:.78,opacity:.75},
+ {name:'Moyen',density:1,speed:1,opacity:1},
+ {name:'Intense',density:1.8,speed:1.3,opacity:1.12}
+];
+function nxSnowLevel(){
+ const value=get('nxSnowLevel',1);
+ return [0,1,2].includes(value)?value:1;
+}
+function nxAmbianceStatus(){
+ return get('nxWinter',false)?'Hiver · '+nxSnowLevels[nxSnowLevel()].name:'Aucune';
+}
+function nxAmbianceMenu(){
+ const active=get('nxWinter',false),level=nxSnowLevel();
+ const choice=(key,value,label,selected)=>`<button type="button" data-pref="${key}" value="${value}" aria-pressed="${selected}" onclick="nxChangeAmbiance(this)">${label}</button>`;
+ return `<details class="gen243-fold nx-ambiance">
+ <summary>Ambiances<span aria-live="polite">${nxAmbianceStatus()}</span></summary>
+ <fieldset><legend>Ambiance</legend><div>
+ ${choice('nxWinter',0,'Aucune',!active)}${choice('nxWinter',1,'❄︎ Hiver',!!active)}
+ </div></fieldset>
+ <fieldset class="nx-intensity" ${active?'':'disabled'}><legend>Intensité</legend><div>
+ ${nxSnowLevels.map((v,i)=>choice('nxSnowLevel',i,v.name,i===level)).join('')}
+ </div></fieldset></details>`;
+}
+function nxChangeAmbiance(button){
+ const menu=button.closest('details'),key=button.dataset.pref;
+ const value=key==='nxWinter'?button.value==='1':Number(button.value);
+ if(!put(key,value))return toast('Impossible d’enregistrer ce réglage');
+ for(const item of button.parentElement.children)item.setAttribute('aria-pressed',String(item===button));
+ menu.querySelector('.nx-intensity').disabled=!get('nxWinter',false);
+ menu.querySelector('summary span').textContent=nxAmbianceStatus();
  nxRenderWinter();
 }
 function nxRenderWinter(){
  const existing=document.getElementById('nx-winter');
  if(!get('nxWinter',false)){existing?.remove();return}
- if(existing)return;
+ const level=nxSnowLevel(),preset=nxSnowLevels[level];
+ if(existing?.dataset.level===String(level))return;
+ existing?.remove();
  const layer=document.createElement('div');
- layer.id='nx-winter';
+ layer.id='nx-winter';layer.dataset.level=String(level);
  layer.setAttribute('aria-hidden','true');
- const count=Math.min(72,Math.max(28,Math.round(innerWidth/12)));
+ const count=Math.min(100,Math.round(Math.max(28,innerWidth/12)*preset.density));
  const branches=Array.from({length:6},(_,i)=>`<path transform="rotate(${i*60} 12 12)" d="M12 12V2M8.8 5L12 8L15.2 5"/>`).join('');
  const snowflake=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${branches}</svg>`;
  for(let i=0;i<count;i++){
   const flake=document.createElement('i'),depth=Math.random();
-  const duration=22-11*depth;
-  flake.style.cssText=`left:${100*(i+Math.random())/count}%;width:${i%3===0?2+depth*3:8+depth*10}px;opacity:${.27+.42*depth};--drift:${(i%2?1:-1)*(10+Math.random()*22)}px;animation-duration:${duration}s;animation-delay:${-duration*((i*.618034+Math.random()*.06)%1)}s`;
+  const duration=(22-11*depth)/preset.speed;
+  flake.style.cssText=`left:${100*(i+Math.random())/count}%;width:${i%3===0?2+depth*3:8+depth*10}px;opacity:${(.27+.42*depth)*preset.opacity};--drift:${(i%2?1:-1)*(10+Math.random()*22)}px;animation-duration:${duration}s;animation-delay:${-duration*((i*.618034+Math.random()*.06)%1)}s`;
   if(i%3)flake.innerHTML=snowflake;
   layer.appendChild(flake);
  }
