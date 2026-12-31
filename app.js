@@ -2348,16 +2348,22 @@ function nxSnowLevel(){
  const value=get('nxSnowLevel',1);
  return [0,1,2].includes(value)?value:1;
 }
+const nxSeasons=['Aucune','Hiver','Fête','Automne'];
+function nxSeason(){
+ const n=get('nxAmbiance',get('nxWinter',false)?1:0);
+ return [1,2,3].includes(n)?n:0;
+}
 function nxAmbianceStatus(){
- return get('nxWinter',false)?'Hiver · '+nxSnowLevels[nxSnowLevel()].name:'Aucune';
+ const n=nxSeason();
+ return nxSeasons[n]+(n?' · '+nxSnowLevels[nxSnowLevel()].name:'');
 }
 function nxAmbianceMenu(){
- const active=get('nxWinter',false),level=nxSnowLevel();
+ const active=nxSeason(),level=nxSnowLevel();
  const choice=(key,value,label,selected)=>`<button type="button" data-pref="${key}" value="${value}" aria-pressed="${selected}" onclick="nxChangeAmbiance(this)">${label}</button>`;
  return `<details class="gen243-fold nx-ambiance">
  <summary>Ambiances<span aria-live="polite">${nxAmbianceStatus()}</span></summary>
  <fieldset><legend>Ambiance</legend><div>
- ${choice('nxWinter',0,'Aucune',!active)}${choice('nxWinter',1,'❄︎ Hiver',!!active)}
+ ${['Aucune','❄︎ Hiver','🎆 Fête','🍂 Automne'].map((name,i)=>choice('nxAmbiance',i,name,i===active)).join('')}
  </div></fieldset>
  <fieldset class="nx-intensity" ${active?'':'disabled'}><legend>Intensité</legend><div>
  ${nxSnowLevels.map((v,i)=>choice('nxSnowLevel',i,v.name,i===level)).join('')}
@@ -2365,22 +2371,27 @@ function nxAmbianceMenu(){
 }
 function nxChangeAmbiance(button){
  const menu=button.closest('details'),key=button.dataset.pref;
- const value=key==='nxWinter'?button.value==='1':Number(button.value);
+ const value=Number(button.value);
  if(!put(key,value))return toast('Impossible d’enregistrer ce réglage');
  for(const item of button.parentElement.children)item.setAttribute('aria-pressed',String(item===button));
- menu.querySelector('.nx-intensity').disabled=!get('nxWinter',false);
+ menu.querySelector('.nx-intensity').disabled=!nxSeason();
  menu.querySelector('summary span').textContent=nxAmbianceStatus();
  nxRenderWinter();
 }
+let nxStopShow=null;
 function nxRenderWinter(){
- const existing=document.getElementById('nx-winter');
- if(!get('nxWinter',false)){existing?.remove();return}
+ const existing=document.getElementById('nx-winter'),season=nxSeason();
  const level=nxSnowLevel(),preset=nxSnowLevels[level];
- if(existing?.dataset.level===String(level))return;
+ if(existing?.dataset.level===String(level)&&existing.dataset.season===String(season))return;
+ nxStopShow?.();nxStopShow=null;
  existing?.remove();
+ if(!season)return;
  const layer=document.createElement('div');
- layer.id='nx-winter';layer.dataset.level=String(level);
+ layer.id='nx-winter';layer.dataset.level=String(level);layer.dataset.season=String(season);
  layer.setAttribute('aria-hidden','true');
+ document.body.appendChild(layer);
+ if(season===2){nxStopShow=nxFireworks(layer,level);return}
+ if(season===3){nxLeaves(layer,preset);return}
  const count=Math.min(100,Math.round(Math.max(28,innerWidth/12)*preset.density));
  const branches=Array.from({length:6},(_,i)=>`<path transform="rotate(${i*60} 12 12)" d="M12 12V2M8.8 5L12 8L15.2 5"/>`).join('');
  const snowflake=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${branches}</svg>`;
@@ -2391,6 +2402,77 @@ function nxRenderWinter(){
   if(i%3)flake.innerHTML=snowflake;
   layer.appendChild(flake);
  }
- document.body.appendChild(layer);
+}
+function nxLeaves(layer,preset){
+ const colors=['#dd5026','#e5911b','#b74725','#d6a11e','#c63434','#f07821'];
+ const shapes=['M16 28Q-1 20 9 2Q30 11 16 28Z','M16 27L6 28L8 24L1 17L6 16L5 10L12 14L10 6L14 8L17 1L20 9L24 6L21 15L29 10L27 17L31 18L23 24L25 28Z','M16 27C5 23 0 10 24 2Q31 22 16 27Z'];
+ const count=Math.min(56,Math.round(Math.max(16,innerWidth/20)*preset.density));
+ for(let i=0;i<count;i++){
+  const leaf=document.createElement('i'),d=Math.random(),t=(19-9*d)/preset.speed;
+  leaf.className='nx-leaf';
+  leaf.style.cssText=`left:${(i+.5)*100/count}%;width:${14+15*d}px;color:${colors[Math.floor(Math.random()*colors.length)]};opacity:${(.39+.32*d)*preset.opacity};--drift:${(i%2?1:-1)*(18+35*Math.random())}px;animation-duration:${t}s;animation-delay:${-t*((i*.618+.07*Math.random())%1)}s`;
+  leaf.innerHTML=`<svg viewBox="0 0 32 34"><path fill="currentColor" d="${shapes[i%3]}"/><path d="M16 32Q16 18 ${[11,17,22][i%3]} 7M16 23L9 17M16 21L23 15" fill="none" stroke="#712f18" stroke-opacity=".6" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+  layer.appendChild(leaf);
+ }
+}
+function nxFireworks(layer,level){
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+ layer.appendChild(canvas);
+ const motion=matchMedia('(prefers-reduced-motion: reduce)');
+ const interval=[3400,2000,1100][level],count=[22,34,48][level];
+ let w,h,frame,last=-100,elapsed=0,next=0,bursts=[];
+ function size(){
+  w=layer.clientWidth;h=layer.clientHeight;
+  const scale=Math.min(devicePixelRatio||1,2);
+  canvas.width=w*scale;canvas.height=h*scale;ctx.setTransform(scale,0,0,scale,0,0);
+  bursts=[];next=elapsed;
+ }
+ function launch(){
+  const hue=Math.random()*360;
+  bursts.push({x:w*(.16+.68*Math.random()),y:h*(.14+.56*Math.random()),start:elapsed,
+   radius:Math.min(w*.27,h*.17,170)*(.72+Math.random()*.35),hue,
+   sparks:Array.from({length:count},(_,i)=>({a:2*Math.PI*(i+Math.random()*.5)/count,v:.48+.55*Math.random(),life:1.05+Math.random()*.65}))});
+ }
+ function draw(now){
+  if(!layer.isConnected)return;
+  frame=requestAnimationFrame(draw);
+  if(now-last<32)return;
+  elapsed+=Math.min(50,now-last);last=now;
+  if(elapsed>=next){launch();next=elapsed+interval*(.9+.2*Math.random())}
+  const light=document.documentElement.dataset.theme==='light';
+  ctx.clearRect(0,0,w,h);ctx.lineCap='round';
+  bursts=bursts.filter(b=>elapsed-b.start<2500);
+  for(const b of bursts){
+   const t=(elapsed-b.start)/1000-.76;
+   ctx.strokeStyle=`hsl(${b.hue},95%,${light?43:70}%)`;
+   if(t<0){
+    const y=b.y+(h-b.y)*(t/.76)**2;
+    ctx.globalAlpha=.72;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(b.x,y);ctx.lineTo(b.x,y+14);ctx.stroke();continue;
+   }
+   for(const p of b.sparks){
+    if(t>=p.life)continue;
+    const point=u=>{
+     const r=b.radius*p.v*(1-Math.exp(-2.7*u));
+     return [b.x+r*Math.cos(p.a),b.y+r*Math.sin(p.a)+36*u*u];
+    };
+    const [x,y]=point(t);
+    ctx.globalAlpha=Math.min(.85,t*8)*(1-(t/p.life)**2);
+    ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(...point(Math.max(0,t-.11)));ctx.lineTo(x,y);ctx.stroke();
+    ctx.fillStyle=light?'#d4810b':'#ffeba0';ctx.beginPath();ctx.arc(x,y,1.35,0,Math.PI*2);ctx.fill();
+   }
+  }
+ }
+ function restart(){
+  cancelAnimationFrame(frame);size();
+  if(document.hidden)return;
+  if(motion.matches){
+   launch();next=elapsed+interval;bursts[0].start-=1240;draw(last+40);cancelAnimationFrame(frame);
+  }else frame=requestAnimationFrame(draw);
+ }
+ window.addEventListener('resize',restart);
+ document.addEventListener('visibilitychange',restart);
+ motion.addEventListener('change',restart);
+ restart();
+ return ()=>{cancelAnimationFrame(frame);window.removeEventListener('resize',restart);document.removeEventListener('visibilitychange',restart);motion.removeEventListener('change',restart)};
 }
 nxRenderWinter();

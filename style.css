@@ -2324,3 +2324,13 @@ html[data-theme="light"] #nx-winter{color:#609ddb}
  100%{transform:translate3d(0,calc(100vh + 48px),0) rotate(240deg)}
 }
 @media(prefers-reduced-motion:reduce){#nx-winter i{animation-play-state:paused}}
+.nx-ambiance fieldset:first-of-type>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#nx-winter canvas{display:block;width:100%;height:100%}
+#nx-winter i.nx-leaf{top:-36px;animation-name:nx-leaf-fall}
+@keyframes nx-leaf-fall{
+ 0%{transform:translate3d(0,0,0) rotate(-35deg)}
+ 25%{transform:translate3d(var(--drift),calc(25vh + 18px),0) rotate(65deg) scaleX(.65)}
+ 50%{transform:translate3d(0,calc(50vh + 36px),0) rotate(155deg)}
+ 75%{transform:translate3d(var(--drift),calc(75vh + 54px),0) rotate(240deg) scaleX(.5)}
+ 100%{transform:translate3d(0,calc(100vh + 72px),0) rotate(325deg)}
+}
